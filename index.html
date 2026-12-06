@@ -127,6 +127,20 @@ code{color:var(--soft);letter-spacing:.06em;white-space:pre}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 #fx{z-index:25}.sheet{background:#030305b8}
 
+
+#join,#share{width:100%;min-height:52px;font-size:16px}
+#start{margin-top:9px;min-height:46px;font-size:15px}
+#intro #notice{color:#ffba9d;font-size:14px}
+#share{margin-top:10px}
+#leave{background:none;border:0;color:#bbb8bd;font-size:13px;padding:0 9px;margin-left:auto}
+#board .pc .body{transform-box:fill-box;transform-origin:center}
+#board.watch .can .body{animation:none;stroke:#121217}
+#board.watch .pc.dim{opacity:1}
+#board.watch .go{opacity:.15}
+.pl,.track i,.msg b{transition:background-color .24s,border-color .24s,width .25s}
+.bar button[hidden]{display:none}
+#intro .art{min-height:116px}
+@media(max-height:670px){#intro .art{margin:6px 0}#intro h1{font-size:40px}#intro p{margin:6px 0 10px}#join,#start,#guide{min-height:43px}}
 </style>
 </head>
 <body>
@@ -162,12 +176,12 @@ code{color:var(--soft);letter-spacing:.06em;white-space:pre}
 <use href="#mask" x="143" y="139" width="114" height="114"/>
 </svg></div>
 <div class="kicker">DEATH MATCH</div><h1>벽바둑<span>2</span></h1>
-<p>말을 옮기고 벽을 세워<br>상대보다 넓은 땅을 차지하세요.</p>
-<button id="start" class="main">대결 시작 <span>→</span></button>
+<p id="lead">말을 옮기고 벽을 세워<br>상대보다 넓은 땅을 차지하세요.</p>
+<p hidden role="status" id="notice"></p><button id="join" class="main">두 휴대폰으로 대결하기 →</button><button id="start">한 휴대폰으로 번갈아 두기</button><button id="share" hidden>초대 링크 복사</button>
 <button id="guide">그림으로 규칙 보기</button>
-<div class="foot">2인 대결 <i></i> 한 기기로 번갈아 진행</div>
+<div class="foot">2인 대결 <i></i> 7 × 7</div>
 </section><div class="wrap" hidden>
-  <div class="top"><div class="brand"><svg viewBox="0 0 200 200" aria-hidden="true"><use href="#mask"/></svg>THE DEVIL’S PLAN</div><button id="help">게임 방법</button></div><div class="name"><strong>벽바둑<span>2</span></strong><code id="stage"></code></div>
+  <div class="top"><div class="brand"><svg viewBox="0 0 200 200" aria-hidden="true"><use href="#mask"/></svg>THE DEVIL’S PLAN</div><button id="leave">나가기</button><button id="help">게임 방법</button></div><div class="name"><strong>벽바둑<span>2</span></strong><code id="stage"></code></div>
   <div class="score">
     <div class="pl p0" id="pl0"><i></i>레드 <small>확보한 땅</small><span id="n0">0</span></div>
     <div class="pl p1" id="pl1"><i></i>화이트 <small>확보한 땅</small><span id="n1">0</span></div>
@@ -181,7 +195,7 @@ code{color:var(--soft);letter-spacing:.06em;white-space:pre}
 </div>
 <div class="sheet" id="sheet"><div class="box" id="box"></div></div>
 <canvas id="fx"></canvas>
-<script>
+<script src="peerjs.min.js"></script><script src="net.js"></script><script>
 (function () {
   var N = 7, C = 100, NAMES = ['레드', '화이트'], DR = [-1, 0, 1, 0], DC = [0, 1, 0, -1];
   var svg = document.getElementById('board'), msg = document.getElementById('msg'), sheet = document.getElementById('sheet'), box = document.getElementById('box');
@@ -190,6 +204,7 @@ code{color:var(--soft);letter-spacing:.06em;white-space:pre}
 
   function grid(rows, cols) { var g = [], r, c; for (r = 0; r < rows; r++) { g.push([]); for (c = 0; c < cols; c++) g[r].push(false); } return g; }
   function reset() {
+    queued=null;clearTimeout(release);busy=false;
     H = grid(N - 1, N); V = grid(N, N - 1);
     // t: 'L' = 동그라미(꺾기), 'S' = 네모(직진). 동그라미 두 개씩은 자리가 정해져 있고 네모는 각자 놓는다.
     pcs = [{ p: 0, t: 'L', r: 1, c: 1 }, { p: 0, t: 'L', r: 5, c: 5 }, { p: 1, t: 'L', r: 1, c: 5 }, { p: 1, t: 'L', r: 5, c: 1 }];
@@ -299,7 +314,11 @@ code{color:var(--soft);letter-spacing:.06em;white-space:pre}
           '<rect class="hit" x="' + hit[0] + '" y="' + hit[1] + '" width="' + hit[2] + '" height="' + hit[3] + '"/></g>');
       }
     }
+    var prior=Array.from(svg.querySelectorAll('.cell'),cell=>cell.getAttribute('class'));
     svg.innerHTML = o.join('');
+    if(prior.length&&!noMotion.matches)svg.querySelectorAll('.cell').forEach((cell,index)=>{
+      if(cell.getAttribute('class')!==prior[index])cell.animate([{opacity:.4},{opacity:1}],{duration:360,easing:'ease-out'})
+    });
     var walls = [].concat.apply([],H.concat(V)).filter(Boolean).length;
     document.getElementById('stage').textContent=phase==='place'?'배치  '+(placed+1)+' / 4':phase==='over'?'GAME OVER':'TURN  /  '+String(walls+1).padStart(2,'0');
     document.querySelector('.wrap').dataset.turn=turn;
@@ -315,18 +334,21 @@ code{color:var(--soft);letter-spacing:.06em;white-space:pre}
       : phase === 'move' ? who + '이동할 칸을 고르세요<small>' + (pcs[sel].t === 'S' ? '네모 말은 한 방향으로 1칸이나 2칸 가요.' : '동그라미 말은 1칸, 또는 1칸 간 뒤 옆으로 꺾어 1칸 더 가요.') + ' 점선 동그라미가 갈 수 있는 칸이에요.</small>'
       : phase === 'wall' ? who + '벽을 세울 면을 고르세요<small>노란 막대를 누르면 벽이 세워지고 차례가 끝납니다.</small>'
       : (result.w < 0 ? '무승부 ' : '<b class="c' + result.w + '">' + NAMES[result.w] + '</b>승리 ') + result.s[0] + ' : ' + result.s[1] + '<small>색이 칠해진 칸이 각자의 땅이에요.</small>';
+    updateOnline();
   }
 
   // ---- 누르기 ----
   svg.addEventListener('click', function (e) {
     var t = e.target, g = t.closest ? t.closest('[data-d], [data-i], [data-r]') : null, i, r, c, mv, k;
-    if (!g || phase === 'over') return;
+    if (!g || phase === 'over' || (online && turn!==seat)) return;
+    if(busy){if(g.hasAttribute('data-i')&&pcs[+g.dataset.i]?.p===turn)queued=g;return;}
     if (phase === 'wall') {
       if (!g.hasAttribute('data-d')) return;
       k = +g.getAttribute('data-d'); r = pcs[sel].r; c = pcs[sel].c;
       if (blocked(r, c, k)) return;
-      if (k === 0) H[r - 1][c] = true; else if (k === 2) H[r][c] = true; else if (k === 3) V[r][c - 1] = true; else V[r][c] = true;
-      return endTurn();
+      var action={kind:'wall',i:sel,r,c,d:k};
+      if(!transmit(action))return;
+      closeWall(r,c,k);reveal(action,null,false);return;
     }
     if (g.hasAttribute('data-i')) {
       i = +g.getAttribute('data-i');
@@ -338,24 +360,25 @@ code{color:var(--soft);letter-spacing:.06em;white-space:pre}
     r = +g.getAttribute('data-r'); c = +g.getAttribute('data-c');
     if (phase === 'place') {
       if (at(r, c) >= 0) return;
-      pcs.push({ p: turn, t: 'S', r: r, c: c }); placed++;
-      // 놓는 순서: 먼저 하는 사람 → 상대 → 상대 → 먼저 하는 사람
-      if (placed === 4) { turn = starter; phase = 'pick'; } else turn = placed === 3 ? starter : 1 - starter;
-      return render();
+      var put={kind:'place',r,c};
+      if(!transmit(put))return;
+      placeSquare(r,c);reveal(put,null,false);return;
     }
     if (phase === 'move') {
       mv = moves(sel);
       for (k = 0; k < mv.length; k++) if (mv[k][0] === r && mv[k][1] === c) {
-        from = [pcs[sel].r, pcs[sel].c]; pcs[sel].r = r; pcs[sel].c = c; phase = 'wall'; return render();
+        var path=route(sel,r,c);from = [pcs[sel].r, pcs[sel].c]; pcs[sel].r = r; pcs[sel].c = c; phase = 'wall'; render();glide(sel,path,220);return;
       }
     }
   });
   document.getElementById('undo').addEventListener('click', function () {
+    var returning=phase==='wall'?route(sel,from[0],from[1]):null;
     if (phase === 'wall') { pcs[sel].r = from[0]; pcs[sel].c = from[1]; from = null; phase = 'move'; }
     else if (phase === 'move') { sel = -1; phase = 'pick'; }
-    render();
+    render();if(returning)glide(sel,returning,190);
   });
   document.getElementById('new').addEventListener('click', function () {
+    if(online)return ready();
     if (!placed || phase === 'over') {starter=1-starter; reset();return;}
     box.innerHTML='<div class="no">RESET MATCH</div><h2>새 게임을 시작할까요?</h2><p>진행 중인 판이 사라지고 선공이 바뀝니다.</p><div class="row"><button id="cancel">계속 두기</button><button class="main" id="restart">새 게임</button></div>';
     sheet.className='sheet on';
@@ -389,7 +412,7 @@ code{color:var(--soft);letter-spacing:.06em;white-space:pre}
   }
   var GUIDE = [
     { h: '어떤 게임인가요?', body: function () {
-      return '<p>벽을 세워 판을 가르고, <b>내 말이 있는 땅을 더 넓게</b> 차지하면 이기는 게임이에요. 한 기기로 두 사람이 번갈아 둡니다.</p>' +
+      return '<p>벽을 세워 판을 가르고, <b>내 말이 있는 땅을 더 넓게</b> 차지하면 이기는 게임이에요. 휴대폰 두 대에서는 내 차례에만 조작할 수 있어요. 한 대로 번갈아 둘 수도 있어요.</p>' +
         '<div class="figs"><div>' + mini(5, ['00011', '00011', '00111', '00111', '00011'],
           [['v', 0, 2], ['v', 1, 2], ['v', 4, 2], ['v', 2, 1], ['v', 3, 1], ['h', 1, 2], ['h', 3, 2]],
           [[0, 'S', 0, 1], [0, 'L', 3, 0], [1, 'L', 1, 4], [1, 'S', 3, 3]]) +
@@ -443,7 +466,7 @@ code{color:var(--soft);letter-spacing:.06em;white-space:pre}
       '<div class="row"><button id="look">판 보기</button><button class="main" id="again">한 판 더</button></div></div>';
     sheet.className = 'sheet on';
     document.getElementById('look').addEventListener('click', function () { sheet.className = 'sheet'; });
-    document.getElementById('again').addEventListener('click', function () { sheet.className = 'sheet'; starter = 1 - starter; reset(); });
+    updateOnline();document.getElementById('again').addEventListener('click', function () { if(online)return ready();sheet.className = 'sheet'; starter = 1 - starter; reset(); });
   }
   document.getElementById('help').addEventListener('click', function () { showHelp(false, 0); });
 
@@ -481,10 +504,135 @@ code{color:var(--soft);letter-spacing:.06em;white-space:pre}
     });
   }
 
-  reset();
-  document.getElementById('start').onclick=function(){
-    document.getElementById('intro').hidden=true;document.querySelector('.wrap').hidden=false;window.scrollTo(0,0);
-  };
+  var online=false, seat=-1, stepNo=0, matchNo=0, mineReady=false, theirReady=false, busy=false, release, queued=null
+  var $=id=>document.getElementById(id)
+  var noMotion=matchMedia('(prefers-reduced-motion: reduce)')
+  function updateOnline(){
+    var over=phase==='over', mine=turn===seat
+    $('board').classList.toggle('watch',online&&!mine&&!over)
+    if(!online)return
+    $('pl0').querySelector('small').textContent=seat===0?'나':'상대'
+    $('pl1').querySelector('small').textContent=seat===1?'나':'상대'
+    $('new').hidden=!over
+    $('undo').hidden=over
+    $('new').textContent=mineReady?'상대 준비 대기 중':theirReady?'상대 준비 완료 · 재대결':'한 판 더'
+    $('new').disabled=mineReady
+    if(!over&&!mine)msg.innerHTML='<b class="c'+turn+'">'+NAMES[turn]+'</b>상대 차례입니다<small>'+(phase==='place'?'사각 말을 배치하고 있어요.':'상대가 벽을 세우면 내 차례가 됩니다.')+'</small>'
+    else if(!over)msg.querySelector('b').textContent='내 차례'
+    if(over&&$('again')){$('again').disabled=mineReady;$('again').textContent=mineReady?'준비 완료':theirReady?'재대결 수락':'한 판 더'}
+  }
+  function route(i,r,c){
+    var a=pcs[i],path=[[a.r,a.c]]
+    if(a.r!==r&&a.c!==c){
+      var mid=step(a.r,a.c,c>a.c?1:3)
+      if(!mid||blocked(mid[0],mid[1],r>a.r?2:0))mid=[r,a.c]
+      path.push(mid)
+    }
+    return path.concat([[r,c]])
+  }
+  function glide(i,path,ms){
+    if(noMotion.matches)return
+    var end=path.at(-1),el=svg.querySelector('[data-i="'+i+'"]')
+    if(!el)return
+    el.animate(path.map(([r,c])=>({transform:'translate('+((c-end[1])*100)+'px,'+((r-end[0])*100)+'px)'})),{duration:ms,easing:'cubic-bezier(.28,.62,.24,1)'})
+  }
+  function reveal(a,path,remote){
+    const wait=noMotion.matches?0:remote&&path?315:0
+    if(a.kind==='place'){
+      var shape=svg.querySelector('[data-i="'+(pcs.length-1)+'"] .body')
+      if(shape&&!noMotion.matches)shape.animate([{opacity:.15,transform:'scale(.54)'},{opacity:1,transform:'scale(1)'}],{duration:210,easing:'ease-out'})
+    }else{
+      if(path&&remote)glide(a.i,path,310)
+      var x=a.c*100,y=a.r*100
+      if(a.d===1)x+=100
+      if(a.d===2)y+=100
+      var line=svg.querySelector('.wall[x1="'+x+'"][y1="'+y+'"][x2="'+(x+(a.d%2?0:100))+'"][y2="'+(y+(a.d%2?100:0))+'"]')
+      if(line&&!noMotion.matches){
+        line.style.stroke='#ffd05e'
+        line.animate([{strokeDasharray:'100 100',strokeDashoffset:100,opacity:0},{strokeDasharray:'100 100',strokeDashoffset:0,opacity:1}],{delay:wait,duration:190,fill:'backwards',easing:'ease-out'})
+      }
+    }
+    if(noMotion.matches)return
+    if(!remote||!path||phase==='over'||seat!==turn)return
+    busy=true;clearTimeout(release)
+    var prompt=msg.innerHTML
+    msg.innerHTML='<b class="c'+(1-seat)+'">'+NAMES[1-seat]+'</b>상대가 벽을 세웠어요<small>방금 놓은 벽은 금색으로 표시됩니다.</small>'
+    release=setTimeout(()=>{
+      busy=false;msg.innerHTML=prompt
+      var choice=queued;queued=null
+      if(choice&&choice.isConnected)choice.dispatchEvent(new MouseEvent('click',{bubbles:true}))
+    },wait+190)
+  }
+  function transmit(a){
+    if(!online)return true
+    if(!Net.send({type:'action',matchNo,stepNo,a})){disconnect('연결이 끊겼어요. 두 분 모두 다시 입장해 주세요.');return false}
+    stepNo++;return true
+  }
+  function placeSquare(r,c){
+    pcs.push({p:turn,t:'S',r,c});placed++
+    if(placed===4){turn=starter;phase='pick'}else turn=placed===3?starter:1-starter
+    render()
+  }
+  function closeWall(r,c,k){
+    if(k===0)H[r-1][c]=true
+    else if(k===2)H[r][c]=true
+    else if(k===3)V[r][c-1]=true
+    else V[r][c]=true
+    endTurn()
+  }
+  function receive(data){
+    if(!online||!data||data.matchNo!==matchNo)return
+    if(data.type==='again'&&phase==='over'){theirReady=true;return restartIfReady()}
+    if(data.type!=='action'||data.stepNo!==stepNo||turn===seat)return
+    var a=data.a,valid=n=>Number.isInteger(n)&&n>=0&&n<N
+    if(!a||!valid(a.r)||!valid(a.c))return
+    var {r,c,i,d}=a,path=null
+    if(phase==='place'&&a.kind==='place'&&at(r,c)<0)placeSquare(r,c)
+    else if(phase==='pick'&&a.kind==='wall'&&Number.isInteger(i)&&pcs[i]?.p===turn&&Number.isInteger(d)&&d>=0&&d<4&&!blocked(r,c,d)&&moves(i).some(q=>q[0]===r&&q[1]===c)){
+      path=route(i,r,c);pcs[i].r=r;pcs[i].c=c;closeWall(r,c,d)
+    }else return disconnect('두 기기의 판이 달라졌어요. 다시 입장해 주세요.')
+    stepNo++;reveal(a,path,true)
+  }
+  function restartIfReady(){
+    if(!mineReady||!theirReady)return updateOnline()
+    matchNo++;stepNo=0;mineReady=theirReady=false;starter=1-starter
+    sheet.className='sheet';reset()
+  }
+  function ready(){
+    if(mineReady||phase!=='over')return
+    if(!Net.send({type:'again',matchNo}))return disconnect('연결이 끊겼어요.')
+    mineReady=true;restartIfReady()
+  }
+  var waiting=false
+  function disconnect(reason=''){
+    Net.leave();clearTimeout(release);queued=null;busy=waiting=online=false;seat=-1;phase='idle'
+    sheet.className='sheet';$('intro').hidden=false;document.querySelector('.wrap').hidden=true
+    $('join').textContent='두 휴대폰으로 대결하기 →';$('share').hidden=true;$('start').hidden=false
+    $('notice').textContent=reason;$('notice').hidden=!reason;$('lead').hidden=!!reason
+    $('new').textContent='새 게임';$('new').disabled=false;$('new').hidden=$('undo').hidden=false
+    $('pl0').querySelector('small').textContent=$('pl1').querySelector('small').textContent='확보한 땅'
+  }
+  function enter(remote){
+    clearTimeout(release);busy=false;online=remote;waiting=false;mineReady=theirReady=false;matchNo=stepNo=starter=0
+    $('intro').hidden=true;document.querySelector('.wrap').hidden=false;sheet.className='sheet';reset();window.scrollTo(0,0)
+  }
+  $('start').onclick=()=>enter(false)
+  $('join').onclick=()=>{
+    if(waiting)return disconnect()
+    waiting=true;$('start').hidden=$('lead').hidden=true;$('notice').hidden=false
+    $('notice').textContent='대결방에 연결하고 있어요.';$('join').textContent='대기 취소'
+    Net.join({onWait(){
+      $('notice').textContent='상대도 같은 QR로 들어와 ‘두 휴대폰으로 대결하기’를 누르면 시작합니다.'
+      $('share').hidden=false;$('share').textContent='초대 링크 복사'
+    },onOpen(host){seat=host?0:1;enter(true)},onMessage:receive,onClose:disconnect})
+  }
+  $('share').onclick=async()=>{try{await navigator.clipboard.writeText(location.href);$('share').textContent='복사 완료 ✓'}catch{prompt('초대 링크',location.href)}}
+  $('leave').onclick=()=>{
+    box.innerHTML='<div class="no">EXIT MATCH</div><h2>대결을 나갈까요?</h2><p>진행 중인 판은 저장되지 않습니다.</p><div class="row"><button id="stay">계속 두기</button><button class="main" id="yesLeave">나가기</button></div>'
+    sheet.className='sheet on';$('stay').onclick=()=>sheet.className='sheet';$('yesLeave').onclick=()=>disconnect()
+  }
+  window.addEventListener('pageshow',e=>{if(e.persisted&&(online||waiting))disconnect('두 분 모두 다시 입장해 주세요.')})
+
   document.getElementById('guide').onclick=function(){showHelp(false,0)};
   document.addEventListener('keydown',function(e){if(e.key==='Escape')sheet.className='sheet'});
 })();
