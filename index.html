@@ -1,0 +1,493 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>벽바둑2</title>
+<meta name="theme-color" content="#0b0a0d"><link rel="icon" href="data:,"><style>
+:root { --bg:#f3ede1; --ink:#33261b; --paper:#fbf7ee; --cell:#fffdf8; --p0:#ee8245; --p1:#2a9d8f; --t0:#fcdcc6; --t1:#c9ece6; --soft:#7b6d5d }
+* { box-sizing:border-box; -webkit-tap-highlight-color:transparent }
+html, body { margin:0; min-height:100%; background:var(--bg); color:var(--ink); overflow-x:hidden; overscroll-behavior:none; touch-action:manipulation; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; word-break:keep-all; font-family:-apple-system, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif }
+.wrap { max-width:480px; margin:0 auto; padding:calc(14px + env(safe-area-inset-top)) 16px calc(20px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; align-items:center }
+.top { align-self:stretch; display:flex; align-items:center; justify-content:flex-end }
+button { font:inherit; color:var(--ink); border:2px solid var(--ink); border-radius:999px; background:var(--paper); padding:7px 15px; font-size:14px; font-weight:800 }
+button:active { transform:translateY(1px) }
+button:disabled { opacity:.35 }
+button.main { background:var(--ink); color:#fff }
+.score { align-self:stretch; display:flex; gap:10px; margin:12px 0 8px }
+.pl { flex:1; display:flex; align-items:center; gap:8px; padding:8px 12px; background:var(--paper); border:2px solid transparent; border-radius:14px; font-size:14px; font-weight:800; opacity:.55 }
+.pl i { width:16px; height:16px; border-radius:5px }
+.pl span { margin-left:auto; font-size:20px; font-weight:900; font-variant-numeric:tabular-nums }
+.pl small { font-size:11px; font-weight:700; color:var(--soft) }
+.pl.on { opacity:1; border-color:var(--ink) }
+.p0 i { background:var(--p0) } .p1 i { background:var(--p1) }
+.msg { align-self:stretch; min-height:62px; margin:0 0 8px; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; font-size:15px; line-height:22px; font-weight:700 }
+.msg small { display:block; margin-top:3px; font-size:12.5px; line-height:17px; font-weight:500; color:var(--soft) }
+.msg b { padding:1px 8px; border-radius:999px; color:#fff; margin-right:6px }
+.msg b.c0 { background:var(--p0) } .msg b.c1 { background:var(--p1) }
+.frame { width:min(100%, 460px, max(250px, calc(100vh - 280px))); width:min(100%, 460px, max(250px, calc(100dvh - 280px))) }
+svg { display:block; width:100%; height:auto; touch-action:manipulation }
+.cell { fill:var(--cell); stroke:#e6dcc8; stroke-width:2 }
+.cell.t0 { fill:var(--t0) } .cell.t1 { fill:var(--t1) }
+.go { fill:var(--ink); opacity:.28; pointer-events:none }
+.goring { fill:none; stroke:var(--ink); stroke-width:4; stroke-dasharray:9 8; opacity:.5; pointer-events:none }
+.wall { stroke:var(--ink); stroke-width:15; stroke-linecap:round; pointer-events:none }
+.edge { fill:none; stroke:var(--ink); stroke-width:15; stroke-linejoin:round; pointer-events:none }
+.slot { fill:#ffcf5a; stroke:var(--ink); stroke-width:3; animation:blink .8s ease-in-out infinite alternate }
+.hit { fill:transparent }
+@keyframes blink { to { opacity:.45 } }
+.pc .body { stroke:var(--ink); stroke-width:5 }
+.pc.o0 .body { fill:var(--p0) } .pc.o1 .body { fill:var(--p1) }
+.pc .mark { fill:none; stroke:#fff; stroke-width:7; stroke-linecap:round; stroke-linejoin:round }
+.pc.dim { opacity:.72 }
+.pc.sel .body { stroke:#ffcf5a; stroke-width:9 }
+.pc.can .body { animation:pulse .9s ease-in-out infinite alternate }
+@keyframes pulse { to { stroke-width:9 } }
+.bar { display:flex; gap:10px; margin-top:14px }
+.sheet { position:fixed; left:0; top:0; right:0; bottom:0; z-index:30; display:none; align-items:center; justify-content:center; padding:20px; background:rgba(51, 38, 27, .45) }
+.sheet.on { display:flex }
+.box { width:100%; max-width:400px; max-height:100%; overflow:auto; padding:20px 20px 18px; background:var(--paper); border:2.5px solid var(--ink); border-radius:22px }
+.box h2 { margin:0 0 10px; font-size:21px; font-weight:900 }
+.box .no { font-size:12px; font-weight:800; letter-spacing:.08em; color:var(--soft) }
+.box p { margin:0 0 8px; font-size:14.5px; line-height:1.6 }
+.box ul { margin:0; padding-left:18px; font-size:14.5px; line-height:1.6 }
+.box li { margin-bottom:7px }
+.box .cap { margin-top:6px; text-align:center; font-size:12.5px; font-weight:700; color:var(--soft) }
+.figs { display:flex; gap:12px; justify-content:center; margin:4px 0 10px }
+.figs > div { flex:1; max-width:200px }
+.mini { display:block; width:100%; height:auto }
+.mini .none { fill:#e9e2d3 }
+.mini .arrow { fill:none; stroke:var(--ink); stroke-width:5; stroke-linecap:round; stroke-linejoin:round }
+.mini .newwall { stroke:#f2b100; stroke-width:11; stroke-linecap:round }
+.mini text { font-size:22px; font-weight:900; fill:var(--ink) }
+.box .pick { display:inline-block; width:15px; height:15px; margin-right:4px; vertical-align:-2px; border:2px solid var(--ink); background:#d8cdb8 }
+.box .pick.sq { border-radius:4px } .box .pick.ro { border-radius:50% }
+.box .nav { display:flex; align-items:center; gap:10px; margin-top:14px }
+.box .nav span { flex:1; text-align:center; font-size:13px; font-weight:800; color:var(--soft) }
+.box .row { display:flex; gap:10px; justify-content:center; margin-top:14px }
+.res { text-align:center }
+.res .big { font-size:26px; font-weight:900; margin:2px 0 6px }
+.res .nums { display:flex; justify-content:center; align-items:center; gap:14px; font-size:40px; font-weight:900; font-variant-numeric:tabular-nums }
+.res .nums .n0 { color:var(--p0) } .res .nums .n1 { color:var(--p1) }
+.res p { margin:8px 0 0; font-size:14px; color:var(--soft) }
+#fx { position:fixed; left:0; top:0; width:100%; height:100%; pointer-events:none; z-index:40 }
+:root{color-scheme:dark;--bg:#09090b;--ink:#f6f2ec;--paper:#17171b;--cell:#222329;--p0:#ff4052;--p1:#f4f0e7;--t0:#69232f;--t1:#65646a;--soft:#b8b7be;--gold:#ffd16d;--red:#ec2037}
+[hidden]{display:none!important}
+body{font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}
+button{cursor:pointer;min-height:45px;border-radius:5px;border:1px solid #424249;background:#212126;letter-spacing:-.025em;font-size:15px}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
+button.main{background:#df1b30;border-color:#df1b30;font-weight:850}
+button.main:active{background:#b1162c}
+#intro,.wrap{width:100%;min-height:100svh;max-width:500px;padding:max(8px,env(safe-area-inset-top)) 5% max(16px,env(safe-area-inset-bottom));padding-inline:min(5vw,24px);margin:auto;display:flex;flex-direction:column;align-items:center;background:#0e0e11}
+#intro{text-align:center;background:radial-gradient(ellipse 78% 47% at 50% 35%,#350d17,transparent),#0e0d10}
+.top,.name,.brand,.foot,.track{display:flex;align-items:center}
+.top,.name{justify-content:space-between;width:100%}
+.top{min-height:52px;border-bottom:1px solid #ffffff24}
+.brand,.kicker,.serial,.box .no,code{font:800 11px/1.4 Menlo,monospace;letter-spacing:.14em}
+.brand{gap:9px}.brand svg{width:26px;height:26px}
+.serial,.kicker,.box .no{color:#ff5260}
+.art{width:100%;flex:1;position:relative;min-height:175px;max-height:510px;margin:18px 0 16px}
+.art svg{width:100%;height:100%;position:absolute;inset:0}
+.kicker{letter-spacing:.34em;font-size:12px}
+h1{font-weight:950;line-height:1.14;font-size:clamp(48px,14vw,70px);margin:7px 0 0;letter-spacing:-.07em}
+h1 span,.name span{color:#fa3043;margin-left:.055em;font-family:"Helvetica Neue",sans-serif;font-weight:900}
+#intro p{font-size:16px;line-height:1.52;color:#d1cdd1;letter-spacing:-.02em;margin:11px 0 clamp(18px,3.5svh,34px)}
+#start,#guide{width:100%;font-size:17px;min-height:55px}#start span{margin-left:8px}
+#guide{background:transparent;border:0;font-size:14px;min-height:49px}
+.foot{color:#a7a4ac;font-size:12px;gap:10px}.foot i{height:3px;width:3px;border-radius:50%;background:#c1293c}
+#help{background:none;border:0;padding:0 0 0 15px;color:#dad6d8;font-size:14px}
+.name{margin:clamp(14px,3.1svh,32px) 0 3px}.name strong{font-weight:900;font-size:30px;letter-spacing:-.05em}
+code{color:var(--soft);letter-spacing:.06em;white-space:pre}
+.score{gap:9px}.pl{padding:10px;gap:6px;border:1px solid #343439;opacity:1;border-radius:5px;min-height:58px;background:#1c1c20;font-size:15px}
+.pl i{width:12px;height:12px;border-radius:2px}.pl small{font-size:11px;font-weight:500}.pl span{font:800 23px Menlo,monospace}
+.pl.p0.on{border-color:var(--p0);background:#38131b}.pl.p1.on{border-color:#e2dfd8;background:#303035}
+.p0 span{color:#ff5565}.msg{margin:4px 0 10px;min-height:68px;display:block;padding-top:6px;font-weight:800;font-size:17px;line-height:24px}
+.msg b{display:inline-block;color:#101013;font-weight:900;border-radius:3px;font-size:13px;padding:0 8px;vertical-align:1px;margin-right:8px}
+.msg .c0{color:white;background:#ce1c33!important}
+.msg small{font-size:13px;margin-top:6px;line-height:1.42}
+.frame{width:min(100%,454px,max(240px,calc(100svh - 353px)));margin:auto 0}
+.cell{stroke:#47474e;stroke-width:2.2}
+.edge{stroke:#898890;stroke-width:6}.wall{stroke:#ffe1a4;stroke-linecap:square;stroke-width:12}
+.pc .body{stroke:#100f14;stroke-width:4}.pc .mark{stroke-width:6.5}.pc.o1 .mark{stroke:#212126}
+.pc.sel .body{stroke:var(--gold);stroke-width:9}.pc.can .body{stroke:#ffde8b;stroke-width:4}
+.pc.dim{opacity:.75}
+.go{opacity:.42}.goring{stroke:var(--gold);opacity:1}.goring+.go,.mini .go{opacity:1;fill:var(--gold)}
+.slot{stroke:#241605;stroke-width:3;fill:#ffd037}.track{height:5px;background:#33333a;width:98%;margin-top:18px;justify-content:space-between;overflow:hidden}
+.track i{height:100%;transition:width .25s}#r0{background:var(--p0)}#r1{background:var(--p1)}
+.bar{width:100%;margin-top:clamp(15px,3svh,32px)}.bar button{flex:1;min-height:50px}
+#new{background:none;border:1px solid #434349}
+.sheet{background:#030305de;padding:16px}.box{background:#17171b;border:1px solid #47464a;border-top:3px solid #e72a3e;border-radius:6px;padding:23px}
+.box h2{font-size:22px;letter-spacing:-.04em;margin:9px 0 12px}.box p,.box ul{color:#d3cfd3}.box b{color:#fffaf4}
+.figs{margin:18px 0}.box .cap{font-size:13px;margin-top:10px}.box .nav{margin-top:20px}.nav button,.row button{flex:1}
+.mini .none{fill:#34343a}.mini .edge{stroke-width:5!important}.mini .newwall{stroke:#ffcc56}
+.res .big{margin:12px 0;font-size:31px}.res .nums{font:900 42px Menlo,monospace}.box .row{margin-top:23px}
+@media(max-height:720px){.top{min-height:44px}.name{margin:9px 0 0}.name strong{font-size:24px}.score{margin:7px 0 4px}.pl{min-height:44px;padding:6px 8px}.msg{min-height:63px;margin:1px 0 5px;padding-top:3px;font-size:15px}.msg small{font-size:12px;margin-top:3px}.bar{margin-top:12px}.bar button{min-height:45px}.track{margin-top:9px}.frame{width:min(100%,max(230px,calc(100svh - 286px)))}.art{margin:10px 0}#intro p{font-size:14px;margin:8px 0 15px}#start{min-height:49px}}
+@media(max-width:370px){.pl small{display:none}.pl{font-size:14px}.brand{font-size:10px}.box{padding:16px}.box h2{font-size:19px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+#fx{z-index:25}.sheet{background:#030305b8}
+
+</style>
+</head>
+<body>
+<svg style="position:absolute;width:0;height:0" aria-hidden="true"><defs><symbol id="mask" viewBox="0 0 200 200">
+<path fill="#fa3040" d="M6 8 65 54 100 39 135 54 194 8 178 83 155 105 163 128 100 193 37 128 45 105 22 83Z"/>
+<path fill="#930e20" d="M100 39 135 54 194 8 178 83 155 105 163 128 100 193Z"/>
+<path fill="#100b0f" d="M17 26 87 83 100 140 113 83 183 26 150 83 118 105 111 141 144 123 100 176 56 123 89 141 82 105 50 83Z"/>
+<path fill="#f6eee3" d="M43 81 80 99 81 110 60 104ZM157 81 120 99 119 110 140 104Z"/>
+<path fill="#100b0f" d="M80 60 100 51 120 60 100 81Z"/><path fill="#f33643" d="m100 55 5 6-5 8-5-8Z"/>
+</symbol></defs></svg>
+<section id="intro">
+<div class="top"><div class="brand"><svg viewBox="0 0 200 200" aria-hidden="true"><use href="#mask"/></svg>THE DEVIL’S PLAN</div><span class="serial">DM / 02</span></div>
+<div class="art">
+<svg viewBox="0 0 400 390" aria-hidden="true">
+<defs>
+<pattern id="grid" width="42" height="42" patternUnits="userSpaceOnUse" x="11" y="6"><path d="M0 42V0H42" stroke="#a93441" stroke-width="1.2" fill="none"/></pattern>
+<g id="maze" fill="none" stroke-linecap="square">
+<path d="M-127 5V-127H-42M-127-83H-84V-43H-42V-83H0V-127H37M-127-41H-86M-87-127V-105M-42 0H-84V41M85-127H127V-85" />
+</g>
+</defs>
+<g transform="translate(200 195)" fill="none" stroke="#782333">
+<circle r="179" stroke-dasharray="1 7" stroke-width="4"/>
+<circle r="170"/><path d="M-197 0H197M0-193V193" stroke-dasharray="3 6"/>
+</g>
+<g transform="translate(200 195) rotate(45)">
+<rect x="-147" y="-147" width="294" height="294" fill="#1d0a10" stroke="#9e2432" stroke-width="1.5" transform="scale(.9)"/>
+<rect x="-126" y="-126" width="252" height="252" fill="url(#grid)"/>
+<g stroke="#e13242" stroke-width="5"><use href="#maze"/><use href="#maze" transform="rotate(180)"/></g>
+<g stroke="#f6ddd6" stroke-width="4"><use href="#maze" transform="rotate(90)"/><use href="#maze" transform="rotate(270)"/></g>
+<circle cx="-105" cy="-105" r="12" fill="#fa3446"/><rect x="92" y="92" width="25" height="25" fill="#fff2df"/>
+<rect x="-65" y="-65" width="130" height="130" fill="#100c10" stroke="#c83644" stroke-width="2"/>
+</g>
+<use href="#mask" x="143" y="139" width="114" height="114"/>
+</svg></div>
+<div class="kicker">DEATH MATCH</div><h1>벽바둑<span>2</span></h1>
+<p>말을 옮기고 벽을 세워<br>상대보다 넓은 땅을 차지하세요.</p>
+<button id="start" class="main">대결 시작 <span>→</span></button>
+<button id="guide">그림으로 규칙 보기</button>
+<div class="foot">2인 대결 <i></i> 한 기기로 번갈아 진행</div>
+</section><div class="wrap" hidden>
+  <div class="top"><div class="brand"><svg viewBox="0 0 200 200" aria-hidden="true"><use href="#mask"/></svg>THE DEVIL’S PLAN</div><button id="help">게임 방법</button></div><div class="name"><strong>벽바둑<span>2</span></strong><code id="stage"></code></div>
+  <div class="score">
+    <div class="pl p0" id="pl0"><i></i>레드 <small>확보한 땅</small><span id="n0">0</span></div>
+    <div class="pl p1" id="pl1"><i></i>화이트 <small>확보한 땅</small><span id="n1">0</span></div>
+  </div>
+  <p class="msg" id="msg" aria-live="polite"></p>
+  <div class="frame"><svg id="board" viewBox="-12 -12 724 724" xmlns="http://www.w3.org/2000/svg"></svg></div>
+  <div class="track"><i id="r0"></i><i id="r1"></i></div><div class="bar">
+    <button id="undo">↶ 되돌리기</button>
+    <button id="new">새 게임</button>
+  </div>
+</div>
+<div class="sheet" id="sheet"><div class="box" id="box"></div></div>
+<canvas id="fx"></canvas>
+<script>
+(function () {
+  var N = 7, C = 100, NAMES = ['레드', '화이트'], DR = [-1, 0, 1, 0], DC = [0, 1, 0, -1];
+  var svg = document.getElementById('board'), msg = document.getElementById('msg'), sheet = document.getElementById('sheet'), box = document.getElementById('box');
+  // H[r][c]: 칸 (r,c)와 그 아래 칸 사이의 벽, V[r][c]: 칸 (r,c)와 그 오른쪽 칸 사이의 담
+  var H, V, pcs, turn, starter = 0, phase, sel, from, placed, note, result;
+
+  function grid(rows, cols) { var g = [], r, c; for (r = 0; r < rows; r++) { g.push([]); for (c = 0; c < cols; c++) g[r].push(false); } return g; }
+  function reset() {
+    H = grid(N - 1, N); V = grid(N, N - 1);
+    // t: 'L' = 동그라미(꺾기), 'S' = 네모(직진). 동그라미 두 개씩은 자리가 정해져 있고 네모는 각자 놓는다.
+    pcs = [{ p: 0, t: 'L', r: 1, c: 1 }, { p: 0, t: 'L', r: 5, c: 5 }, { p: 1, t: 'L', r: 1, c: 5 }, { p: 1, t: 'L', r: 5, c: 1 }];
+    turn = starter; phase = 'place'; sel = -1; from = null; placed = 0; note = ''; result = null;
+    render();
+  }
+  function blocked(r, c, d) { return d === 0 ? r === 0 || H[r - 1][c] : d === 1 ? c === N - 1 || V[r][c] : d === 2 ? r === N - 1 || H[r][c] : c === 0 || V[r][c - 1]; }
+  function at(r, c) { for (var i = 0; i < pcs.length; i++) if (pcs[i].r === r && pcs[i].c === c) return i; return -1; }
+  function step(r, c, d) { return blocked(r, c, d) || at(r + DR[d], c + DC[d]) >= 0 ? null : [r + DR[d], c + DC[d]]; }
+  // 네모: 한 방향으로 1~2칸. 동그라미는 한 칸 이동한 뒤 직각으로 한 칸 더 갈 수 있다. 다른 말과 벽은 넘지 못한다.
+  function moves(i) {
+    var p = pcs[i], out = [], seen = {}, d, e, a, b;
+    function add(x) { var k = x[0] * N + x[1]; if (!seen[k]) { seen[k] = 1; out.push(x); } }
+    for (d = 0; d < 4; d++) {
+      a = step(p.r, p.c, d);
+      if (!a) continue;
+      add(a);
+      if (p.t === 'S') { b = step(a[0], a[1], d); if (b) add(b); }
+      else for (e = 1; e <= 3; e += 2) { b = step(a[0], a[1], (d + e) % 4); if (b) add(b); }
+    }
+    return out;
+  }
+  function canMove(p) { for (var i = 0; i < pcs.length; i++) if (pcs[i].p === p && moves(i).length) return true; return false; }
+  // 벽으로 나뉜 구역들. own[p] = 그 구역에 p의 말이 있는지
+  function regions() {
+    var id = grid(N, N), list = [], r, c, q, cur, d, nr, nc, n, i;
+    for (r = 0; r < N; r++) for (c = 0; c < N; c++) id[r][c] = -1;
+    for (r = 0; r < N; r++) for (c = 0; c < N; c++) {
+      if (id[r][c] >= 0) continue;
+      n = 0; q = [[r, c]]; id[r][c] = list.length;
+      while (q.length) {
+        cur = q.pop(); n++;
+        for (d = 0; d < 4; d++) {
+          if (blocked(cur[0], cur[1], d)) continue;
+          nr = cur[0] + DR[d]; nc = cur[1] + DC[d];
+          if (id[nr][nc] < 0) { id[nr][nc] = list.length; q.push([nr, nc]); }
+        }
+      }
+      list.push({ cells: n, own: [false, false] });
+    }
+    for (i = 0; i < pcs.length; i++) list[id[pcs[i].r][pcs[i].c]].own[pcs[i].p] = true;
+    return { id: id, list: list };
+  }
+  function tally(R) {
+    var s = [0, 0], big = [0, 0], i, g, p;
+    for (i = 0; i < R.list.length; i++) {
+      g = R.list[i];
+      if (g.own[0] === g.own[1]) continue;      // 말이 없거나 두 사람 말이 같이 있는 구역은 아직 누구 땅도 아니다
+      p = g.own[0] ? 0 : 1; s[p] += g.cells; if (g.cells > big[p]) big[p] = g.cells;
+    }
+    return { s: s, big: big };
+  }
+  function separated(R) { for (var i = 0; i < R.list.length; i++) if (R.list[i].own[0] && R.list[i].own[1]) return false; return true; }
+
+  function finish(R) {
+    var t = tally(R), w = t.s[0] !== t.s[1] ? (t.s[0] > t.s[1] ? 0 : 1) : t.big[0] !== t.big[1] ? (t.big[0] > t.big[1] ? 0 : 1) : -1;
+    phase = 'over'; sel = -1; from = null;
+    result = { s: t.s, w: w, tie: t.s[0] === t.s[1], stuck: !separated(R) };
+    render();
+    setTimeout(function () { if (phase === 'over') showResult(); }, 900);
+    if (w >= 0 && !matchMedia('(prefers-reduced-motion: reduce)').matches) party();
+  }
+  function endTurn() {
+    var R = regions();
+    sel = -1; from = null; note = '';
+    if (separated(R)) return finish(R);
+    turn = 1 - turn; phase = 'pick';
+    if (!canMove(turn)) {
+      if (!canMove(1 - turn)) return finish(R);
+      note = NAMES[turn] + ' 팀은 움직일 말이 없어 차례를 넘겼어요.'; turn = 1 - turn;
+    }
+    render();
+  }
+
+  // ---- 그리기 ----
+  function render() {
+    var R = regions(), t = tally(R), o = [], r, c, i, g, p, cls, x, y, mv = sel >= 0 && phase === 'move' ? moves(sel) : [], d, m, hit;
+    for (r = 0; r < N; r++) for (c = 0; c < N; c++) {
+      g = R.list[R.id[r][c]]; cls = 'cell' + (g.own[0] !== g.own[1] ? ' t' + (g.own[0] ? 0 : 1) : '');
+      o.push('<rect class="' + cls + '" data-r="' + r + '" data-c="' + c + '" x="' + c * C + '" y="' + r * C + '" width="' + C + '" height="' + C + '"/>');
+    }
+    for (i = 0; i < mv.length; i++) {
+      x = mv[i][1] * C + C / 2; y = mv[i][0] * C + C / 2;
+      o.push('<circle class="goring" cx="' + x + '" cy="' + y + '" r="30"/><circle class="go" cx="' + x + '" cy="' + y + '" r="12"/>');
+    }
+    if (phase === 'place') for (r = 0; r < N; r++) for (c = 0; c < N; c++) if (at(r, c) < 0) o.push('<circle class="go" cx="' + (c * C + C / 2) + '" cy="' + (r * C + C / 2) + '" r="7"/>');
+    for (r = 0; r < N - 1; r++) for (c = 0; c < N; c++) if (H[r][c]) o.push('<line class="wall" x1="' + c * C + '" y1="' + (r + 1) * C + '" x2="' + (c + 1) * C + '" y2="' + (r + 1) * C + '"/>');
+    for (r = 0; r < N; r++) for (c = 0; c < N - 1; c++) if (V[r][c]) o.push('<line class="wall" x1="' + (c + 1) * C + '" y1="' + r * C + '" x2="' + (c + 1) * C + '" y2="' + (r + 1) * C + '"/>');
+    o.push('<rect class="edge" x="0" y="0" width="' + N * C + '" height="' + N * C + '" rx="4"/>');
+    for (i = 0; i < pcs.length; i++) {
+      p = pcs[i]; x = p.c * C + C / 2; y = p.r * C + C / 2;
+      cls = 'pc o' + p.p + (i === sel ? ' sel' : '') + (phase === 'pick' && p.p === turn && moves(i).length ? ' can' : '') + ((phase === 'pick' || phase === 'move' || phase === 'wall') && p.p !== turn ? ' dim' : '');
+      o.push('<g class="' + cls + '" data-i="' + i + '">' +
+        (p.t === 'S' ? '<rect class="body" x="' + (x - 33) + '" y="' + (y - 33) + '" width="66" height="66" rx="13"/><path class="mark" d="M' + x + ' ' + (y - 17) + 'V' + (y + 17) + 'M' + (x - 9) + ' ' + (y - 8) + 'L' + x + ' ' + (y - 17) + 'L' + (x + 9) + ' ' + (y - 8) + '"/>'
+          : '<circle class="body" cx="' + x + '" cy="' + y + '" r="35"/><path class="mark" d="M' + (x - 12) + ' ' + (y + 15) + 'V' + (y - 9) + 'H' + (x + 14) + 'M' + (x + 6) + ' ' + (y - 17) + 'L' + (x + 14) + ' ' + (y - 9) + 'L' + (x + 6) + ' ' + (y - 1) + '"/>') +
+        '<rect class="hit" x="' + (x - 50) + '" y="' + (y - 50) + '" width="100" height="100"/></g>');
+    }
+    if (phase === 'wall') {
+      p = pcs[sel];
+      for (d = 0; d < 4; d++) {
+        if (blocked(p.r, p.c, d)) continue;
+        x = p.c * C; y = p.r * C;
+        m = d === 0 ? [x + 12, y - 11, 76, 22] : d === 2 ? [x + 12, y + C - 11, 76, 22] : d === 3 ? [x - 11, y + 12, 22, 76] : [x + C - 11, y + 12, 22, 76];
+        // 막대보다 넉넉한 누르기 영역
+        hit = m[2] > m[3] ? [m[0] - 8, m[1] - 20, m[2] + 16, m[3] + 40] : [m[0] - 20, m[1] - 8, m[2] + 40, m[3] + 16];
+        o.push('<g data-d="' + d + '"><rect class="slot" x="' + m[0] + '" y="' + m[1] + '" width="' + m[2] + '" height="' + m[3] + '" rx="10"/>' +
+          '<rect class="hit" x="' + hit[0] + '" y="' + hit[1] + '" width="' + hit[2] + '" height="' + hit[3] + '"/></g>');
+      }
+    }
+    svg.innerHTML = o.join('');
+    var walls = [].concat.apply([],H.concat(V)).filter(Boolean).length;
+    document.getElementById('stage').textContent=phase==='place'?'배치  '+(placed+1)+' / 4':phase==='over'?'GAME OVER':'TURN  /  '+String(walls+1).padStart(2,'0');
+    document.querySelector('.wrap').dataset.turn=turn;
+    document.getElementById('r0').style.width=t.s[0]*100/49+'%';
+    document.getElementById('r1').style.width=t.s[1]*100/49+'%';
+    document.getElementById('n0').textContent = t.s[0]; document.getElementById('n1').textContent = t.s[1];
+    document.getElementById('pl0').className = 'pl p0' + (phase === 'over' || turn === 0 ? ' on' : '');
+    document.getElementById('pl1').className = 'pl p1' + (phase === 'over' || turn === 1 ? ' on' : '');
+    document.getElementById('undo').disabled = phase !== 'wall' && phase !== 'move';
+    var who = '<b class="c' + turn + '">' + NAMES[turn] + '</b>';
+    msg.innerHTML = phase === 'place' ? who + '네모 말을 놓을 빈칸을 고르세요<small>선공 → 후공 → 후공 → 선공 순서로 놓아요.</small>'
+      : phase === 'pick' ? who + '움직일 말을 고르세요<small>' + (note || '테두리가 빛나는 말을 선택하세요.') + '</small>'
+      : phase === 'move' ? who + '이동할 칸을 고르세요<small>' + (pcs[sel].t === 'S' ? '네모 말은 한 방향으로 1칸이나 2칸 가요.' : '동그라미 말은 1칸, 또는 1칸 간 뒤 옆으로 꺾어 1칸 더 가요.') + ' 점선 동그라미가 갈 수 있는 칸이에요.</small>'
+      : phase === 'wall' ? who + '벽을 세울 면을 고르세요<small>노란 막대를 누르면 벽이 세워지고 차례가 끝납니다.</small>'
+      : (result.w < 0 ? '무승부 ' : '<b class="c' + result.w + '">' + NAMES[result.w] + '</b>승리 ') + result.s[0] + ' : ' + result.s[1] + '<small>색이 칠해진 칸이 각자의 땅이에요.</small>';
+  }
+
+  // ---- 누르기 ----
+  svg.addEventListener('click', function (e) {
+    var t = e.target, g = t.closest ? t.closest('[data-d], [data-i], [data-r]') : null, i, r, c, mv, k;
+    if (!g || phase === 'over') return;
+    if (phase === 'wall') {
+      if (!g.hasAttribute('data-d')) return;
+      k = +g.getAttribute('data-d'); r = pcs[sel].r; c = pcs[sel].c;
+      if (blocked(r, c, k)) return;
+      if (k === 0) H[r - 1][c] = true; else if (k === 2) H[r][c] = true; else if (k === 3) V[r][c - 1] = true; else V[r][c] = true;
+      return endTurn();
+    }
+    if (g.hasAttribute('data-i')) {
+      i = +g.getAttribute('data-i');
+      if (phase === 'place' || pcs[i].p !== turn) return;
+      if (i === sel) { sel = -1; phase = 'pick'; return render(); }
+      if (!moves(i).length) { note = '그 말은 갈 수 있는 칸이 없어요.'; sel = -1; phase = 'pick'; return render(); }
+      note = ''; sel = i; phase = 'move'; return render();
+    }
+    r = +g.getAttribute('data-r'); c = +g.getAttribute('data-c');
+    if (phase === 'place') {
+      if (at(r, c) >= 0) return;
+      pcs.push({ p: turn, t: 'S', r: r, c: c }); placed++;
+      // 놓는 순서: 먼저 하는 사람 → 상대 → 상대 → 먼저 하는 사람
+      if (placed === 4) { turn = starter; phase = 'pick'; } else turn = placed === 3 ? starter : 1 - starter;
+      return render();
+    }
+    if (phase === 'move') {
+      mv = moves(sel);
+      for (k = 0; k < mv.length; k++) if (mv[k][0] === r && mv[k][1] === c) {
+        from = [pcs[sel].r, pcs[sel].c]; pcs[sel].r = r; pcs[sel].c = c; phase = 'wall'; return render();
+      }
+    }
+  });
+  document.getElementById('undo').addEventListener('click', function () {
+    if (phase === 'wall') { pcs[sel].r = from[0]; pcs[sel].c = from[1]; from = null; phase = 'move'; }
+    else if (phase === 'move') { sel = -1; phase = 'pick'; }
+    render();
+  });
+  document.getElementById('new').addEventListener('click', function () {
+    if (!placed || phase === 'over') {starter=1-starter; reset();return;}
+    box.innerHTML='<div class="no">RESET MATCH</div><h2>새 게임을 시작할까요?</h2><p>진행 중인 판이 사라지고 선공이 바뀝니다.</p><div class="row"><button id="cancel">계속 두기</button><button class="main" id="restart">새 게임</button></div>';
+    sheet.className='sheet on';
+    document.getElementById('cancel').onclick=function(){sheet.className='sheet'};
+    document.getElementById('restart').onclick=function(){sheet.className='sheet';starter=1-starter;reset()};
+  });
+
+  // ---- 안내와 결과 ----
+  // 설명용 작은 판 그림. tint: 줄마다 '0'(레드 땅) '1'(화이트 땅) '.'(말 없는 땅) ' '(그냥 칸),
+  // walls: ['h'|'v', 줄, 칸] (h = 그 칸 아래, v = 그 칸 오른쪽), ps: [누구, 'S'|'L', 줄, 칸], dots: [줄, 칸]
+  function mini(n, tint, walls, ps, dots, extra) {
+    var S = 60, o = ['<svg class="mini" viewBox="-7 -7 ' + (n * S + 14) + ' ' + (n * S + 14) + '" xmlns="http://www.w3.org/2000/svg">'], r, c, i, k, x, y, ch;
+    for (r = 0; r < n; r++) for (c = 0; c < n; c++) {
+      ch = tint ? tint[r].charAt(c) : ' ';
+      o.push('<rect class="cell' + (ch === '0' ? ' t0' : ch === '1' ? ' t1' : ch === '.' ? ' none' : '') + '" x="' + c * S + '" y="' + r * S + '" width="' + S + '" height="' + S + '"/>');
+    }
+    for (i = 0; i < (dots || []).length; i++) o.push('<circle class="go" cx="' + (dots[i][1] * S + S / 2) + '" cy="' + (dots[i][0] * S + S / 2) + '" r="9"/>');
+    for (i = 0; i < (walls || []).length; i++) {
+      k = walls[i]; r = k[1]; c = k[2];
+      o.push(k[0] === 'h' ? '<line class="wall" style="stroke-width:10" x1="' + c * S + '" y1="' + (r + 1) * S + '" x2="' + (c + 1) * S + '" y2="' + (r + 1) * S + '"/>'
+        : '<line class="wall" style="stroke-width:10" x1="' + (c + 1) * S + '" y1="' + r * S + '" x2="' + (c + 1) * S + '" y2="' + (r + 1) * S + '"/>');
+    }
+    o.push('<rect class="edge" style="stroke-width:10" x="0" y="0" width="' + n * S + '" height="' + n * S + '" rx="3"/>');
+    for (i = 0; i < (ps || []).length; i++) {
+      k = ps[i]; x = k[3] * S + S / 2; y = k[2] * S + S / 2;
+      o.push('<g class="pc o' + k[0] + '" transform="translate(' + x + ' ' + y + ') scale(.58)">' +
+        (k[1] === 'S' ? '<rect class="body" x="-33" y="-33" width="66" height="66" rx="13"/><path class="mark" d="M0 -17V17M-9 -8L0 -17L9 -8"/>'
+          : '<circle class="body" r="35"/><path class="mark" d="M-12 15V-9H14M6 -17L14 -9L6 -1"/>') + '</g>');
+    }
+    return o.join('') + (extra || '') + '</svg>';
+  }
+  var GUIDE = [
+    { h: '어떤 게임인가요?', body: function () {
+      return '<p>벽을 세워 판을 가르고, <b>내 말이 있는 땅을 더 넓게</b> 차지하면 이기는 게임이에요. 한 기기로 두 사람이 번갈아 둡니다.</p>' +
+        '<div class="figs"><div>' + mini(5, ['00011', '00011', '00111', '00111', '00011'],
+          [['v', 0, 2], ['v', 1, 2], ['v', 4, 2], ['v', 2, 1], ['v', 3, 1], ['h', 1, 2], ['h', 3, 2]],
+          [[0, 'S', 0, 1], [0, 'L', 3, 0], [1, 'L', 1, 4], [1, 'S', 3, 3]]) +
+        '<div class="cap">레드 13칸 · 화이트 12칸 → 레드 승리</div></div></div>';
+    } },
+    { h: '내 차례에는 두 가지를 꼭 해요', body: function () {
+      return '<p><b>① 내 말 하나를 움직이고</b>, <b>② 그 말의 네 면 중 한 곳에 벽을 하나 세워요.</b> 둘 다 빼먹을 수 없어요. 한번 세운 벽은 없어지지 않아요.</p>' +
+        '<div class="figs"><div>' + mini(3, null, [], [[0, 'S', 1, 1]], [],
+          '<path class="arrow" d="M22 90H62M50 78L62 90L50 102"/><text x="8" y="72">①</text><line class="newwall" x1="120" y1="68" x2="120" y2="112"/><text x="130" y="72">②</text>') +
+        '<div class="cap">① 오른쪽으로 한 칸 → ② 오른쪽 면에 벽</div></div></div>';
+    } },
+    { h: '말은 이렇게 움직여요', body: function () {
+      return '<div class="figs"><div>' + mini(5, null, [], [[0, 'S', 2, 2]], [[2, 3], [2, 4], [2, 1], [2, 0], [1, 2], [0, 2], [3, 2], [4, 2]]) +
+        '<div class="cap">네모 · 직선으로 1~2칸</div></div><div>' +
+        mini(5, null, [], [[1, 'L', 2, 2]], [[1, 1], [1, 2], [1, 3], [2, 1], [2, 3], [3, 1], [3, 2], [3, 3]]) +
+        '<div class="cap">동그라미 · 한 칸 이동 후 직각으로 한 칸 더 가능</div></div></div>' +
+        '<p>점이 찍힌 칸이 갈 수 있는 곳이에요. <b>다른 말이나 벽은 넘어갈 수 없어서</b>, 길이 막힌 쪽으로는 못 가요. 동그라미가 대각선으로 갈 때도 꺾어서 가는 길 두 개가 모두 막혀 있으면 못 가요.</p>';
+    } },
+    { h: '언제 끝나고, 점수는 어떻게 세나요?', body: function () {
+      return '<p>두 사람의 말이 벽으로 <b>완전히 분리되거나 양쪽 모두 움직일 수 없으면</b> 끝나요. 내 말이 들어 있는 구역의 칸 수를 모두 더한 것이 점수예요.</p>' +
+        '<div class="figs"><div>' + mini(5, ['00..1', '00..1', '00..1', '00111', '00111'],
+          [['v', 0, 1], ['v', 1, 1], ['v', 2, 1], ['v', 3, 1], ['v', 4, 1], ['v', 0, 3], ['v', 1, 3], ['v', 2, 3], ['h', 2, 2], ['h', 2, 3]],
+          [[0, 'S', 1, 0], [0, 'L', 3, 1], [1, 'L', 0, 4], [1, 'S', 4, 3]]) +
+        '<div class="cap">레드 10칸 · 화이트 9칸 · 회색 6칸은 0점</div></div></div>' +
+        '<p><b>말이 하나도 없는 구역(회색)은 누구 땅도 아니에요.</b> 두 사람의 말이 섞인 구역도 0점이에요. 동점이면 가장 큰 구역을 비교하고, 그 크기까지 같으면 무승부예요.</p>';
+    } },
+    { h: '이기는 요령', body: function () {
+      return '<ul><li>벽은 <b>상대가 넘어올 길목</b>에 세워요. 내 땅 한가운데에 세우면 내 땅이 쪼개지고, 말이 없는 조각은 0점이 돼요.</li>' +
+        '<li>차례마다 벽을 꼭 세워야 해요. 그래서 막판에는 <b>땅이 쪼개지지 않는 자리</b>(구석이나 이미 있는 벽 옆)를 골라 세워요.</li>' +
+        '<li>말을 한곳에 몰지 말고 <b>흩어 두면</b> 여러 구역을 차지할 수 있어요.</li>' +
+        '<li>상대 말을 <b>좁은 곳에 가두면</b> 그 말은 작은 땅밖에 못 얻어요.</li>' +
+        '<li>움직인 뒤 벽을 세우기 전에는 <b>되돌리기</b>로 다시 고를 수 있어요.</li></ul>';
+    } }
+  ];
+  function showHelp(first, at) {
+    var i = at || 0, g = GUIDE[i], lastPage = i === GUIDE.length - 1;
+    box.innerHTML = '<div class="no">RULE BOOK &nbsp; / &nbsp; 0' + (i + 1) + ' / ' + GUIDE.length + '</div><h2>' + g.h + '</h2>' + g.body() +
+      '<div class="nav"><button id="prev"' + (i ? '' : ' disabled') + '>이전</button><span>' + (first && !lastPage ? '<button id="skip" style="border:0;background:none;text-decoration:underline;padding:4px">건너뛰기</button>' : '') + '</span>' +
+      '<button class="main" id="next">' + (lastPage ? (first ? '시작하기' : '닫기') : '다음') + '</button></div>';
+    sheet.className = 'sheet on';
+    box.scrollTop = 0;
+    document.getElementById('prev').addEventListener('click', function () { if (i > 0) showHelp(first, i - 1); });
+    document.getElementById('next').addEventListener('click', function () { if (lastPage) sheet.className = 'sheet'; else showHelp(first, i + 1); });
+    if (document.getElementById('skip')) document.getElementById('skip').addEventListener('click', function () { sheet.className = 'sheet'; });
+  }
+  function showResult() {
+    var r = result;
+    box.innerHTML = '<div class="res"><div class="no">MATCH RESULT</div><div class="big">' + (r.w < 0 ? '비겼어요 !' : NAMES[r.w] + ' 승리') + '</div>' +
+      '<div class="nums"><span class="n0">' + r.s[0] + '</span>:<span class="n1">' + r.s[1] + '</span></div>' +
+      '<p>' + (r.stuck ? '둘 다 움직일 말이 없어서 끝났어요. 두 사람 말이 같이 있는 땅은 점수에서 빠져요.' : r.w >= 0 && r.tie ? '칸 수가 같아서 더 넓은 한 구역을 가진 쪽이 이겼어요.' : '내 말이 있는 구역의 칸 수를 더한 점수예요.') + '</p>' +
+      '<div class="row"><button id="look">판 보기</button><button class="main" id="again">한 판 더</button></div></div>';
+    sheet.className = 'sheet on';
+    document.getElementById('look').addEventListener('click', function () { sheet.className = 'sheet'; });
+    document.getElementById('again').addEventListener('click', function () { sheet.className = 'sheet'; starter = 1 - starter; reset(); });
+  }
+  document.getElementById('help').addEventListener('click', function () { showHelp(false, 0); });
+
+  // ---- 승리 축하 ----
+  var fx = document.getElementById('fx'), fxc = fx.getContext('2d'), parts = [], raf = 0, last = 0;
+  var COLORS = ['#fa3040','#971d2b','#f5c267','#ffffff','#ff756b','#c9c4bf'];
+  function burst(x, y) {
+    for (var i = 0; i < 44; i++) {
+      var a = Math.random() * Math.PI * 2, v = 2.5 + Math.random() * 6.5;
+      parts.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 2.5, r: 3 + Math.random() * 4, c: COLORS[i % COLORS.length], life: 1, rot: Math.random() * 6, sq: i % 3 > 0 });
+    }
+    if (!raf) { last = 0; raf = requestAnimationFrame(frame); }
+  }
+  function frame(ts) {
+    var d = Math.min(2, window.devicePixelRatio || 1), w = window.innerWidth, h = window.innerHeight, k = last ? Math.min(3, (ts - last) / 16.7) : 1, i, p;
+    last = ts;
+    if (fx.width !== Math.round(w * d) || fx.height !== Math.round(h * d)) { fx.width = Math.round(w * d); fx.height = Math.round(h * d); }
+    fxc.setTransform(d, 0, 0, d, 0, 0); fxc.clearRect(0, 0, w, h);
+    parts = parts.filter(function (q) { return q.life > 0 && q.y < h + 20; });
+    for (i = 0; i < parts.length; i++) {
+      p = parts[i];
+      p.vx *= Math.pow(0.985, k); p.vy = p.vy * Math.pow(0.985, k) + 0.16 * k;
+      p.x += p.vx * k; p.y += p.vy * k; p.rot += 0.2 * k; p.life -= 0.011 * k;
+      fxc.globalAlpha = Math.max(0, Math.min(1, p.life * 2.5)); fxc.fillStyle = p.c;
+      if (p.sq) { fxc.save(); fxc.translate(p.x, p.y); fxc.rotate(p.rot); fxc.fillRect(-p.r, -p.r * 0.6, p.r * 2, p.r * 1.2); fxc.restore(); }
+      else { fxc.beginPath(); fxc.arc(p.x, p.y, p.r, 0, 6.3); fxc.fill(); }
+    }
+    fxc.globalAlpha = 1;
+    raf = parts.length ? requestAnimationFrame(frame) : 0;
+  }
+  function party() {
+    var r = svg.getBoundingClientRect();
+    [[0.5, 0.4, 150], [0.15, 0.2, 420], [0.85, 0.25, 690]].forEach(function (b) {
+      setTimeout(function () { if (phase === 'over') burst(r.left + r.width * b[0], r.top + r.height * b[1]); }, b[2]);
+    });
+  }
+
+  reset();
+  document.getElementById('start').onclick=function(){
+    document.getElementById('intro').hidden=true;document.querySelector('.wrap').hidden=false;window.scrollTo(0,0);
+  };
+  document.getElementById('guide').onclick=function(){showHelp(false,0)};
+  document.addEventListener('keydown',function(e){if(e.key==='Escape')sheet.className='sheet'});
+})();
+</script>
+</body>
+</html>
