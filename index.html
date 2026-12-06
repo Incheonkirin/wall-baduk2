@@ -141,6 +141,17 @@ code{color:var(--soft);letter-spacing:.06em;white-space:pre}
 .bar button[hidden]{display:none}
 #intro .art{min-height:116px}
 @media(max-height:670px){#intro .art{margin:6px 0}#intro h1{font-size:40px}#intro p{margin:6px 0 10px}#join,#start,#guide{min-height:43px}}
+#settings{display:flex;width:100%;align-items:center;gap:10px;justify-content:space-between;margin:0 0 15px;border:0;padding:0;min-width:0;font-size:14px}
+#settings label{display:flex;align-items:center;min-height:42px;gap:6px;cursor:pointer}
+#size{background:#202025;color:inherit;border:1px solid #49494f;border-radius:5px;padding:0 8px;min-height:42px;font:inherit}
+#breaks{width:18px;height:18px;accent-color:#dc2035;margin:0}
+#settings:disabled{opacity:.6}
+#intro #lead{margin-bottom:12px}
+#board .breakpoint{pointer-events:none;fill:#ff9948;stroke:#301807;stroke-width:3}
+#stock{width:100%;display:flex;justify-content:space-between;font-size:12px;color:#c6c4c8;margin-top:8px}
+#stock span{color:#ffb778}
+#box .pathChoice{width:100%;margin-top:8px}
+@media(max-width:350px){#settings{font-size:13px;gap:5px}#size{padding:0 4px}}
 </style>
 </head>
 <body>
@@ -177,9 +188,10 @@ code{color:var(--soft);letter-spacing:.06em;white-space:pre}
 </svg></div>
 <div class="kicker">DEATH MATCH</div><h1>벽바둑<span>2</span></h1>
 <p id="lead">말을 옮기고 벽을 세워<br>상대보다 넓은 땅을 차지하세요.</p>
+<fieldset id="settings" aria-label="대결 설정"><label>판 크기<select id="size"><option value="7">7 × 7</option><option value="9">9 × 9</option><option value="11">11 × 11</option></select></label><label><input type="checkbox" id="breaks">벽 부수기 각 1회</label></fieldset>
 <p hidden role="status" id="notice"></p><button id="join" class="main">두 휴대폰으로 대결하기 →</button><button id="start">한 휴대폰으로 번갈아 두기</button><button id="share" hidden>초대 링크 복사</button>
 <button id="guide">그림으로 규칙 보기</button>
-<div class="foot">2인 대결 <i></i> 7 × 7</div>
+<div class="foot">두 휴대폰 대결은 먼저 입장한 사람의 설정을 따라요</div>
 </section><div class="wrap" hidden>
   <div class="top"><div class="brand"><svg viewBox="0 0 200 200" aria-hidden="true"><use href="#mask"/></svg>THE DEVIL’S PLAN</div><button id="leave">나가기</button><button id="help">게임 방법</button></div><div class="name"><strong>벽바둑<span>2</span></strong><code id="stage"></code></div>
   <div class="score">
@@ -188,7 +200,7 @@ code{color:var(--soft);letter-spacing:.06em;white-space:pre}
   </div>
   <p class="msg" id="msg" aria-live="polite"></p>
   <div class="frame"><svg id="board" viewBox="-12 -12 724 724" xmlns="http://www.w3.org/2000/svg"></svg></div>
-  <div class="track"><i id="r0"></i><i id="r1"></i></div><div class="bar">
+  <div class="track"><i id="r0"></i><i id="r1"></i></div><div id="stock" hidden><span id="stock0"></span>벽 부수기<span id="stock1"></span></div><div class="bar">
     <button id="undo">↶ 되돌리기</button>
     <button id="new">새 게임</button>
   </div>
@@ -203,29 +215,73 @@ code{color:var(--soft);letter-spacing:.06em;white-space:pre}
   var H, V, pcs, turn, starter = 0, phase, sel, from, placed, note, result;
 
   function grid(rows, cols) { var g = [], r, c; for (r = 0; r < rows; r++) { g.push([]); for (c = 0; c < cols; c++) g[r].push(false); } return g; }
+  var breaksOn=false, available, preview, turnCount;
   function reset() {
+    available=[breaksOn,breaksOn]; preview=null; turnCount=0;
+    svg.setAttribute('viewBox', '-12 -12 '+(N*C+24)+' '+(N*C+24));
+    svg.setAttribute('aria-label',N+'행 '+N+'열 벽바둑판');
     queued=null;clearTimeout(release);busy=false;
     H = grid(N - 1, N); V = grid(N, N - 1);
     // t: 'L' = 동그라미(꺾기), 'S' = 네모(직진). 동그라미 두 개씩은 자리가 정해져 있고 네모는 각자 놓는다.
-    pcs = [{ p: 0, t: 'L', r: 1, c: 1 }, { p: 0, t: 'L', r: 5, c: 5 }, { p: 1, t: 'L', r: 1, c: 5 }, { p: 1, t: 'L', r: 5, c: 1 }];
+    pcs = [{ p: 0, t: 'L', r: 1, c: 1 }, { p: 0, t: 'L', r: N-2, c: N-2 }, { p: 1, t: 'L', r: 1, c: N-2 }, { p: 1, t: 'L', r: N-2, c: 1 }];
     turn = starter; phase = 'place'; sel = -1; from = null; placed = 0; note = ''; result = null;
     render();
   }
   function blocked(r, c, d) { return d === 0 ? r === 0 || H[r - 1][c] : d === 1 ? c === N - 1 || V[r][c] : d === 2 ? r === N - 1 || H[r][c] : c === 0 || V[r][c - 1]; }
   function at(r, c) { for (var i = 0; i < pcs.length; i++) if (pcs[i].r === r && pcs[i].c === c) return i; return -1; }
-  function step(r, c, d) { return blocked(r, c, d) || at(r + DR[d], c + DC[d]) >= 0 ? null : [r + DR[d], c + DC[d]]; }
-  // 네모: 한 방향으로 1~2칸. 동그라미는 한 칸 이동한 뒤 직각으로 한 칸 더 갈 수 있다. 다른 말과 벽은 넘지 못한다.
-  function moves(i) {
-    var p = pcs[i], out = [], seen = {}, d, e, a, b;
-    function add(x) { var k = x[0] * N + x[1]; if (!seen[k]) { seen[k] = 1; out.push(x); } }
-    for (d = 0; d < 4; d++) {
-      a = step(p.r, p.c, d);
-      if (!a) continue;
-      add(a);
-      if (p.t === 'S') { b = step(a[0], a[1], d); if (b) add(b); }
-      else for (e = 1; e <= 3; e += 2) { b = step(a[0], a[1], (d + e) % 4); if (b) add(b); }
+  // Enumerate complete routes so two different bends can break different walls.
+  function routes(i) {
+    const p=pcs[i], options=[];
+    function extend(path,dirs,wall,d) {
+      const [r,c]=path.at(-1), nr=r+DR[d], nc=c+DC[d];
+      if(nr<0 || nc<0 || nr>=N || nc>=N || at(nr,nc)>=0)return;
+      if(blocked(r,c,d)) {
+        if(wall || !available[p.p])return;
+        wall={r,c,d};
+      }
+      const next=path.concat([[nr,nc]]), steps=dirs.concat(d);
+      options.push({r:nr,c:nc,path:next,dirs:steps,wall,key:steps.join('')});
+      if(steps.length===1) {
+        for(const e of p.t==='S'?[d]:[(d+1)%4,(d+3)%4])extend(next,steps,wall,e);
+      }
     }
-    return out;
+    for(let d=0;d<4;d++)extend([[p.r,p.c]],[],null,d);
+    return options;
+  }
+  function moves(i) {
+    const cells=new Map();
+    for(const q of routes(i)){
+      const key=q.r*N+q.c;
+      if(!cells.has(key))cells.set(key,[q.r,q.c,false]);
+      if(q.wall)cells.get(key)[2]=true;
+    }
+    return [...cells.values()];
+  }
+  function changeWall({r,c,d},value) {
+    if(d%2)V[r][d===1?c:c-1]=value;
+    else H[d===2?r:r-1][c]=value;
+  }
+  function applyRoute(i,q){
+    if(q.wall){changeWall(q.wall,false);available[turn]=false}
+    pcs[i].r=q.r;pcs[i].c=q.c;
+  }
+  function chooseRoute(r,c){
+    const options=routes(sel).filter(q=>q.r===r && q.c===c);
+    if(!options.length)return;
+    function move(q){
+      sheet.className='sheet';preview=q;from=q.path[0];
+      applyRoute(sel,q);phase='wall';render();glide(sel,q.path,220);
+    }
+    if(!options.some(q=>q.wall))return move(options[0]);
+    box.innerHTML='<h2>벽을 부술까요?</h2><p>벽을 부수고 지나간 뒤 새 벽을 세우면 기회가 소진돼요. 그전까지는 되돌릴 수 있어요.</p>';
+    for(const q of options){
+      const btn=document.createElement('button');
+      btn.className='pathChoice'+(q.wall?' main':'');btn.dataset.route=q.key;
+      btn.textContent=q.dirs.map(d=>['위','오른쪽','아래','왼쪽'][d]).join(' → ')+(q.wall?' · 벽 부수기':' · 그냥 이동');
+      btn.onclick=()=>move(q);box.append(btn);
+    }
+    const cancel=document.createElement('button');cancel.className='pathChoice';cancel.textContent='취소';
+    cancel.onclick=()=>sheet.className='sheet';box.append(cancel);sheet.className='sheet on';
   }
   function canMove(p) { for (var i = 0; i < pcs.length; i++) if (pcs[i].p === p && moves(i).length) return true; return false; }
   // 벽으로 나뉜 구역들. own[p] = 그 구역에 p의 말이 있는지
@@ -268,6 +324,7 @@ code{color:var(--soft);letter-spacing:.06em;white-space:pre}
     if (w >= 0 && !matchMedia('(prefers-reduced-motion: reduce)').matches) party();
   }
   function endTurn() {
+    preview=null;turnCount++;
     var R = regions();
     sel = -1; from = null; note = '';
     if (separated(R)) return finish(R);
@@ -288,6 +345,7 @@ code{color:var(--soft);letter-spacing:.06em;white-space:pre}
     }
     for (i = 0; i < mv.length; i++) {
       x = mv[i][1] * C + C / 2; y = mv[i][0] * C + C / 2;
+      if(mv[i][2]){o.push('<path class="breakpoint" transform="translate('+x+' '+y+')" d="M0 -24L24 0 0 24 -24 0Z"/>');continue;}
       o.push('<circle class="goring" cx="' + x + '" cy="' + y + '" r="30"/><circle class="go" cx="' + x + '" cy="' + y + '" r="12"/>');
     }
     if (phase === 'place') for (r = 0; r < N; r++) for (c = 0; c < N; c++) if (at(r, c) < 0) o.push('<circle class="go" cx="' + (c * C + C / 2) + '" cy="' + (r * C + C / 2) + '" r="7"/>');
@@ -319,11 +377,12 @@ code{color:var(--soft);letter-spacing:.06em;white-space:pre}
     if(prior.length&&!noMotion.matches)svg.querySelectorAll('.cell').forEach((cell,index)=>{
       if(cell.getAttribute('class')!==prior[index])cell.animate([{opacity:.4},{opacity:1}],{duration:360,easing:'ease-out'})
     });
-    var walls = [].concat.apply([],H.concat(V)).filter(Boolean).length;
-    document.getElementById('stage').textContent=phase==='place'?'배치  '+(placed+1)+' / 4':phase==='over'?'GAME OVER':'TURN  /  '+String(walls+1).padStart(2,'0');
+    document.getElementById('stock').hidden=!breaksOn;
+    for(let side=0;side<2;side++)document.getElementById('stock'+side).textContent=NAMES[side]+' '+(available[side]?'1회':'0회');
+    document.getElementById('stage').textContent=phase==='place'?'배치  '+(placed+1)+' / 4':phase==='over'?'GAME OVER':'TURN  /  '+String(turnCount+1).padStart(2,'0');
     document.querySelector('.wrap').dataset.turn=turn;
-    document.getElementById('r0').style.width=t.s[0]*100/49+'%';
-    document.getElementById('r1').style.width=t.s[1]*100/49+'%';
+    document.getElementById('r0').style.width=t.s[0]*100/(N*N)+'%';
+    document.getElementById('r1').style.width=t.s[1]*100/(N*N)+'%';
     document.getElementById('n0').textContent = t.s[0]; document.getElementById('n1').textContent = t.s[1];
     document.getElementById('pl0').className = 'pl p0' + (phase === 'over' || turn === 0 ? ' on' : '');
     document.getElementById('pl1').className = 'pl p1' + (phase === 'over' || turn === 1 ? ' on' : '');
@@ -334,6 +393,8 @@ code{color:var(--soft);letter-spacing:.06em;white-space:pre}
       : phase === 'move' ? who + '이동할 칸을 고르세요<small>' + (pcs[sel].t === 'S' ? '네모 말은 한 방향으로 1칸이나 2칸 가요.' : '동그라미 말은 1칸, 또는 1칸 간 뒤 옆으로 꺾어 1칸 더 가요.') + ' 점선 동그라미가 갈 수 있는 칸이에요.</small>'
       : phase === 'wall' ? who + '벽을 세울 면을 고르세요<small>노란 막대를 누르면 벽이 세워지고 차례가 끝납니다.</small>'
       : (result.w < 0 ? '무승부 ' : '<b class="c' + result.w + '">' + NAMES[result.w] + '</b>승리 ') + result.s[0] + ' : ' + result.s[1] + '<small>색이 칠해진 칸이 각자의 땅이에요.</small>';
+    if(phase==='move'&&mv.some(m=>m[2]))msg.querySelector('small').textContent='주황색 마름모를 누르면 벽을 부술 경로를 선택할 수 있어요.';
+    if(phase==='wall'&&preview.wall)msg.querySelector('small').textContent='벽을 세우면 벽 부수기 1회가 사용돼요.';
     updateOnline();
   }
 
@@ -346,7 +407,7 @@ code{color:var(--soft);letter-spacing:.06em;white-space:pre}
       if (!g.hasAttribute('data-d')) return;
       k = +g.getAttribute('data-d'); r = pcs[sel].r; c = pcs[sel].c;
       if (blocked(r, c, k)) return;
-      var action={kind:'wall',i:sel,r,c,d:k};
+      var action={kind:'wall',i:sel,r,c,d:k,route:preview.key};
       if(!transmit(action))return;
       closeWall(r,c,k);reveal(action,null,false);return;
     }
@@ -364,15 +425,12 @@ code{color:var(--soft);letter-spacing:.06em;white-space:pre}
       if(!transmit(put))return;
       placeSquare(r,c);reveal(put,null,false);return;
     }
-    if (phase === 'move') {
-      mv = moves(sel);
-      for (k = 0; k < mv.length; k++) if (mv[k][0] === r && mv[k][1] === c) {
-        var path=route(sel,r,c);from = [pcs[sel].r, pcs[sel].c]; pcs[sel].r = r; pcs[sel].c = c; phase = 'wall'; render();glide(sel,path,220);return;
-      }
-    }
+    if (phase === 'move')chooseRoute(r,c);
   });
   document.getElementById('undo').addEventListener('click', function () {
-    var returning=phase==='wall'?route(sel,from[0],from[1]):null;
+    var returning=preview?[...preview.path].reverse():null;
+    if(preview?.wall){changeWall(preview.wall,true);available[turn]=true}
+    preview=null;
     if (phase === 'wall') { pcs[sel].r = from[0]; pcs[sel].c = from[1]; from = null; phase = 'move'; }
     else if (phase === 'move') { sel = -1; phase = 'pick'; }
     render();if(returning)glide(sel,returning,190);
@@ -419,7 +477,7 @@ code{color:var(--soft);letter-spacing:.06em;white-space:pre}
         '<div class="cap">레드 13칸 · 화이트 12칸 → 레드 승리</div></div></div>';
     } },
     { h: '내 차례에는 두 가지를 꼭 해요', body: function () {
-      return '<p><b>① 내 말 하나를 움직이고</b>, <b>② 그 말의 네 면 중 한 곳에 벽을 하나 세워요.</b> 둘 다 빼먹을 수 없어요. 한번 세운 벽은 없어지지 않아요.</p>' +
+      return '<p><b>① 내 말 하나를 움직이고</b>, <b>② 그 말의 네 면 중 한 곳에 벽을 하나 세워요.</b> 둘 다 빼먹을 수 없어요. 벽 부수기를 켜면 각자 한 판에 한 번, 이동 경로의 벽 한 개를 없애고 지나갈 수 있어요. 주황색 마름모를 눌러 경로를 고르세요.</p>' +
         '<div class="figs"><div>' + mini(3, null, [], [[0, 'S', 1, 1]], [],
           '<path class="arrow" d="M22 90H62M50 78L62 90L50 102"/><text x="8" y="72">①</text><line class="newwall" x1="120" y1="68" x2="120" y2="112"/><text x="130" y="72">②</text>') +
         '<div class="cap">① 오른쪽으로 한 칸 → ② 오른쪽 면에 벽</div></div></div>';
@@ -429,7 +487,7 @@ code{color:var(--soft);letter-spacing:.06em;white-space:pre}
         '<div class="cap">네모 · 직선으로 1~2칸</div></div><div>' +
         mini(5, null, [], [[1, 'L', 2, 2]], [[1, 1], [1, 2], [1, 3], [2, 1], [2, 3], [3, 1], [3, 2], [3, 3]]) +
         '<div class="cap">동그라미 · 한 칸 이동 후 직각으로 한 칸 더 가능</div></div></div>' +
-        '<p>점이 찍힌 칸이 갈 수 있는 곳이에요. <b>다른 말이나 벽은 넘어갈 수 없어서</b>, 길이 막힌 쪽으로는 못 가요. 동그라미가 대각선으로 갈 때도 꺾어서 가는 길 두 개가 모두 막혀 있으면 못 가요.</p>';
+        '<p>다른 말과 바깥 테두리는 넘지 못해요. 벽 부수기를 켜도 한 번에 벽 두 개를 통과할 수는 없어요.</p>';
     } },
     { h: '언제 끝나고, 점수는 어떻게 세나요?', body: function () {
       return '<p>두 사람의 말이 벽으로 <b>완전히 분리되거나 양쪽 모두 움직일 수 없으면</b> 끝나요. 내 말이 들어 있는 구역의 칸 수를 모두 더한 것이 점수예요.</p>' +
@@ -504,6 +562,7 @@ code{color:var(--soft);letter-spacing:.06em;white-space:pre}
     });
   }
 
+  // BEGIN PAIR
   var online=false, seat=-1, stepNo=0, matchNo=0, mineReady=false, theirReady=false, busy=false, release, queued=null
   var $=id=>document.getElementById(id)
   var noMotion=matchMedia('(prefers-reduced-motion: reduce)')
@@ -520,15 +579,6 @@ code{color:var(--soft);letter-spacing:.06em;white-space:pre}
     if(!over&&!mine)msg.innerHTML='<b class="c'+turn+'">'+NAMES[turn]+'</b>상대 차례입니다<small>'+(phase==='place'?'사각 말을 배치하고 있어요.':'상대가 벽을 세우면 내 차례가 됩니다.')+'</small>'
     else if(!over)msg.querySelector('b').textContent='내 차례'
     if(over&&$('again')){$('again').disabled=mineReady;$('again').textContent=mineReady?'준비 완료':theirReady?'재대결 수락':'한 판 더'}
-  }
-  function route(i,r,c){
-    var a=pcs[i],path=[[a.r,a.c]]
-    if(a.r!==r&&a.c!==c){
-      var mid=step(a.r,a.c,c>a.c?1:3)
-      if(!mid||blocked(mid[0],mid[1],r>a.r?2:0))mid=[r,a.c]
-      path.push(mid)
-    }
-    return path.concat([[r,c]])
   }
   function glide(i,path,ms){
     if(noMotion.matches)return
@@ -580,7 +630,14 @@ code{color:var(--soft);letter-spacing:.06em;white-space:pre}
     else V[r][c]=true
     endTurn()
   }
+  var syncTimeout
   function receive(data){
+    if(waiting && seat===1 && data?.type==='settings'){
+      if(![7,9,11].includes(data.size)||typeof data.breaks!=='boolean')return disconnect('대결 설정을 확인할 수 없어요.')
+      clearTimeout(syncTimeout)
+      $('size').value=String(data.size);$('breaks').checked=data.breaks
+      return enter(true)
+    }
     if(!online||!data||data.matchNo!==matchNo)return
     if(data.type==='again'&&phase==='over'){theirReady=true;return restartIfReady()}
     if(data.type!=='action'||data.stepNo!==stepNo||turn===seat)return
@@ -588,8 +645,12 @@ code{color:var(--soft);letter-spacing:.06em;white-space:pre}
     if(!a||!valid(a.r)||!valid(a.c))return
     var {r,c,i,d}=a,path=null
     if(phase==='place'&&a.kind==='place'&&at(r,c)<0)placeSquare(r,c)
-    else if(phase==='pick'&&a.kind==='wall'&&Number.isInteger(i)&&pcs[i]?.p===turn&&Number.isInteger(d)&&d>=0&&d<4&&!blocked(r,c,d)&&moves(i).some(q=>q[0]===r&&q[1]===c)){
-      path=route(i,r,c);pcs[i].r=r;pcs[i].c=c;closeWall(r,c,d)
+    else if(phase==='pick'&&a.kind==='wall'&&Number.isInteger(i)&&pcs[i]?.p===turn&&Number.isInteger(d)&&d>=0&&d<4){
+      const q=routes(i).find(q=>q.r===r&&q.c===c&&q.key===a.route)
+      if(!q)return disconnect('이동 경로가 일치하지 않아요. 다시 입장해 주세요.')
+      path=q.path;applyRoute(i,q)
+      if(blocked(r,c,d))return disconnect('벽 위치가 일치하지 않아요. 다시 입장해 주세요.')
+      closeWall(r,c,d)
     }else return disconnect('두 기기의 판이 달라졌어요. 다시 입장해 주세요.')
     stepNo++;reveal(a,path,true)
   }
@@ -605,6 +666,7 @@ code{color:var(--soft);letter-spacing:.06em;white-space:pre}
   }
   var waiting=false
   function disconnect(reason=''){
+    clearTimeout(syncTimeout);$('settings').disabled=false
     Net.leave();clearTimeout(release);queued=null;busy=waiting=online=false;seat=-1;phase='idle'
     sheet.className='sheet';$('intro').hidden=false;document.querySelector('.wrap').hidden=true
     $('join').textContent='두 휴대폰으로 대결하기 →';$('share').hidden=true;$('start').hidden=false
@@ -613,18 +675,25 @@ code{color:var(--soft);letter-spacing:.06em;white-space:pre}
     $('pl0').querySelector('small').textContent=$('pl1').querySelector('small').textContent='확보한 땅'
   }
   function enter(remote){
+    N=Number($('size').value);breaksOn=$('breaks').checked
     clearTimeout(release);busy=false;online=remote;waiting=false;mineReady=theirReady=false;matchNo=stepNo=starter=0
     $('intro').hidden=true;document.querySelector('.wrap').hidden=false;sheet.className='sheet';reset();window.scrollTo(0,0)
   }
   $('start').onclick=()=>enter(false)
   $('join').onclick=()=>{
     if(waiting)return disconnect()
-    waiting=true;$('start').hidden=$('lead').hidden=true;$('notice').hidden=false
+    $('settings').disabled=true;waiting=true;$('start').hidden=$('lead').hidden=true;$('notice').hidden=false
     $('notice').textContent='대결방에 연결하고 있어요.';$('join').textContent='대기 취소'
     Net.join({onWait(){
       $('notice').textContent='상대도 같은 QR로 들어와 ‘두 휴대폰으로 대결하기’를 누르면 시작합니다.'
       $('share').hidden=false;$('share').textContent='초대 링크 복사'
-    },onOpen(host){seat=host?0:1;enter(true)},onMessage:receive,onClose:disconnect})
+    },onOpen(host){
+      seat=host?0:1
+      if(host){
+        if(!Net.send({type:'settings',size:Number($('size').value),breaks:$('breaks').checked}))return disconnect('대결 설정을 전송하지 못했어요.')
+        enter(true)
+      }else syncTimeout=setTimeout(()=>disconnect('상대방과 같은 버전의 게임을 열어 주세요.'),8000)
+    },onMessage:receive,onClose:disconnect})
   }
   $('share').onclick=async()=>{try{await navigator.clipboard.writeText(location.href);$('share').textContent='복사 완료 ✓'}catch{prompt('초대 링크',location.href)}}
   $('leave').onclick=()=>{
@@ -632,7 +701,7 @@ code{color:var(--soft);letter-spacing:.06em;white-space:pre}
     sheet.className='sheet on';$('stay').onclick=()=>sheet.className='sheet';$('yesLeave').onclick=()=>disconnect()
   }
   window.addEventListener('pageshow',e=>{if(e.persisted&&(online||waiting))disconnect('두 분 모두 다시 입장해 주세요.')})
-
+  // END PAIR
   document.getElementById('guide').onclick=function(){showHelp(false,0)};
   document.addEventListener('keydown',function(e){if(e.key==='Escape')sheet.className='sheet'});
 })();
